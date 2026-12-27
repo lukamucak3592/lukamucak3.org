@@ -1,6 +1,6 @@
 name: GoodLux SQL77 - QRITIQ Tests
 
-on:
+"on":
   push:
     branches: [main]
   pull_request:

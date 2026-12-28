@@ -1,0 +1,28 @@
+name: GoodLux Cloud Run candidate smoke test
+on:
+  push:
+    paths:
+      - 'Dockerfile.goodlux'
+      - 'goodlux-cloudrun-server.py'
+      - 'index.html'
+      - 'test_goodlux_server.py'
+      - '.github/workflows/goodlux-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Unit smoke test
+        run: python -m unittest -v test_goodlux_server.py
+      - name: Build Docker image
+        run: docker build -f Dockerfile.goodlux -t goodlux-smoke .
+      - name: Start container and check HTTP
+        run: | docker run -d --name goodlux-smoke -p 127.0.0.1:18080:8080 goodlux-smoke for i in $(seq 1 30); do if curl --fail --silent http://127.0.0.1:18080/healthz | grep -q '"status": "ok"'; then curl --fail --silent http://127.0.0.1:18080/ | grep -q 'GOODLUX' exit 0 fi sleep 1 done docker logs goodlux-smoke exit 1       - name: Cleanup
+        if: always()
+        run: docker rm -f goodlux-smoke || true

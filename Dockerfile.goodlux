@@ -1,0 +1,9 @@
+FROM python:3.11-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PORT=8080
+WORKDIR /app
+COPY index.html /app/index.html
+COPY goodlux-cloudrun-server.py /app/goodlux-cloudrun-server.py
+RUN useradd --system --uid 10001 goodlux
+USER goodlux
+EXPOSE 8080
+CMD ["python", "-u", "goodlux-cloudrun-server.py"]

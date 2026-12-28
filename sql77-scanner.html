@@ -1,99 +1,383 @@
 <!DOCTYPE html>
 <html lang="hr">
-  if (!Array.isArray(data.result?.value)) {
-  throw new Error("Neispravan RPC odgovor");
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>GOODLUX SQL77 Scanner V3</title>
+
+<style>
+* {
+  box-sizing: border-box;
 }
 
-return data.result.value;
-
-} finally {
-  clearTimeout(timeout);
+body {
+  margin: 0 auto;
+  padding: 22px;
+  max-width: 760px;
+  background: #100d19;
+  color: #eee5f5;
+  font-family: Arial, sans-serif;
 }
 
+h1 {
+  color: #c7a2ed;
 }
 
-function addText(parent, value) {
+h2 {
+  color: #e5d4f5;
+}
+
+label {
+  display: block;
+  margin-top: 18px;
+}
+
+input, select {
+  display: block;
+  width: 100%;
+  padding: 14px;
+  margin-top: 8px;
+  border: 1px solid #8d70aa;
+  border-radius: 10px;
+  background: #211a2d;
+  color: white;
+  font-size: 16px;
+}
+
+button {
+  margin-top: 20px;
+  padding: 15px 22px;
+  background: #a984d7;
+  color: #130b20;
+  border: none;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid #d7b4ff;
+  outline-offset: 3px;
+}
+
+.card {
+  background: #211a2d;
+  padding: 18px;
+  border-radius: 12px;
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+
+.token {
+  border-top: 1px solid #554363;
+  padding: 14px 0;
+}
+
+a {
+  color: #b6e9d2;
+}
+
+#status {
+  margin-top: 20px;
+  line-height: 1.6;
+}
+
+footer {
+  margin-top: 35px;
+  text-align: center;
+  color: #c7a2ed;
+}
+</style>
+</head>
+
+<body>
+
+<h1>👑 GOODLUX SQL77</h1>
+
+<h2>💎 Token Scanner V3</h2>
+
+<p>
+Provjeri javnu Solana adresu i pronađi
+token račune povezane s njom.
+</p>
+
+<label for="wallet">
+Javna Solana adresa
+</label>
+
+<input
+  id="wallet"
+  type="text"
+  placeholder="Zalijepi javnu Solana adresu"
+  autocomplete="off"
+  autocapitalize="off"
+  spellcheck="false"
+>
+
+<label for="network">
+Solana mreža
+</label>
+
+<select id="network">
+  <option value="devnet">Devnet (testna mreža)</option>
+  <option value="mainnet">Mainnet (stvarna mreža)</option>
+</select>
+
+<button type="button" id="scan">
+🔍 SCAN ADDRESS
+</button>
+
+<p id="status" role="status" aria-live="polite">
+✅ Skener je spreman.
+</p>
+
+<div id="results"></div>
+
+<footer>
+  <p>MINE TILL IT'S MINE!</p>
+  <p>GOODLUX FOR GOODLIFE!</p>
+</footer>
+
+<script>
+"use strict";
+
+const RPC = {
+  devnet: "https://api.devnet.solana.com",
+  mainnet: "https://api.mainnet-beta.solana.com"
+};
+
+const TOKEN_PROGRAMS = [
+  {
+    name: "SPL Token",
+    id: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+  },
+  {
+    name: "Token-2022",
+    id: "TokenzQdBNbLqP5VEhdkAS6EPF6t1hNqf9a8q5fM4"
+  }
+];
+
+const walletInput = document.getElementById("wallet");
+const networkInput = document.getElementById("network");
+const scanButton = document.getElementById("scan");
+const statusElement = document.getElementById("status");
+const resultsElement = document.getElementById("results");
+
+function validAddress(address) {
+  return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address);
+}
+
+function addText(parent, text) {
   const p = document.createElement("p");
-  p.textContent = value;
+  p.textContent = text;
   parent.appendChild(p);
 }
 
-scanButton.addEventListener("click", async () => {
+async function rpcRequest(address, network, programId) {
+
+  const controller = new AbortController();
+
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, 12000);
+
+  try {
+
+    const response = await fetch(RPC[network], {
+      method: "POST",
+
+      headers: {
+        "Content-Type": "application/json"
+      },
+
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+
+        method: "getTokenAccountsByOwner",
+
+        params: [
+          address,
+          {
+            programId: programId
+          },
+          {
+            encoding: "jsonParsed",
+            commitment: "confirmed"
+          }
+        ]
+      }),
+
+      signal: controller.signal
+    });
+
+    if (!response.ok) {
+      throw new Error("HTTP " + response.status);
+    }
+
+    const data = await response.json();
+
+    if (data.error) {
+      throw new Error(
+        data.error.message || "RPC pogreška"
+      );
+    }
+
+    if (!Array.isArray(data.result?.value)) {
+      throw new Error("Neispravan RPC odgovor");
+    }
+
+    return data.result.value;
+
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+scanButton.addEventListener("click", async function () {
 
   const address = walletInput.value.trim();
   const network = networkInput.value;
 
-  results.replaceChildren();
+  resultsElement.replaceChildren();
 
   if (!validAddress(address)) {
     statusElement.textContent =
-      "⚠️ Unesi ispravnu Solana adresu.";
+      "⚠️ Unesi javnu Solana adresu (Base58, 32–44 znaka).";
     return;
   }
 
   scanButton.disabled = true;
-  statusElement.textContent = "🔍 Skeniranje...";
+
+  statusElement.textContent =
+    "🔍 Skeniranje u tijeku...";
+
+  let total = 0;
+  let errors = 0;
 
   try {
 
-    const accounts = await getTokens(address, network);
+    for (const program of TOKEN_PROGRAMS) {
 
-    const card = document.createElement("div");
-    card.className = "card";
+      const card = document.createElement("section");
+      card.className = "card";
 
-    addText(card, "Wallet: " + address);
-    addText(card, "Mreža: " + network);
-    addText(card, "Token računi: " + accounts.length);
+      const title = document.createElement("h3");
+      title.textContent = program.name;
+      card.appendChild(title);
 
-    for (const account of accounts) {
+      resultsElement.appendChild(card);
 
-      const info = account.account?.data?.parsed?.info;
+      try {
 
-      if (!info?.mint) continue;
+        const accounts = await rpcRequest(
+          address,
+          network,
+          program.id
+        );
 
-      const mint = info.mint;
-      const amount =
-        info.tokenAmount?.uiAmountString ?? "Nepoznato";
+        addText(
+          card,
+          "Pronađeni token računi: " + accounts.length
+        );
 
-      addText(card, "💎 Mint: " + mint);
-      addText(card, "Količina: " + amount);
+        total += accounts.length;
 
-      const link = document.createElement("a");
+        for (const account of accounts) {
 
-      link.href =
-        "https://solscan.io/token/" +
-        encodeURIComponent(mint) +
-        "?cluster=" + network;
+          const info =
+            account.account?.data?.parsed?.info;
 
-      link.textContent = "🔗 Otvori na Solscanu";
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
+          if (!info?.mint) continue;
 
-      card.appendChild(link);
+          const tokenBox = document.createElement("div");
+          tokenBox.className = "token";
+
+          addText(
+            tokenBox,
+            "💎 Mint: " + info.mint
+          );
+
+          addText(
+            tokenBox,
+            "Količina: " +
+            (info.tokenAmount?.uiAmountString ?? "Nepoznato")
+          );
+
+          const link = document.createElement("a");
+
+          link.href =
+            "https://solscan.io/token/" +
+            encodeURIComponent(info.mint) +
+            "?cluster=" + network;
+
+          link.textContent = "🔗 Otvori na Solscanu";
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+
+          tokenBox.appendChild(link);
+          card.appendChild(tokenBox);
+        }
+
+      } catch (error) {
+
+        errors++;
+
+        addText(
+          card,
+          "⚠️ RPC provjera nije uspjela: " +
+          (error.name === "AbortError"
+            ? "Istek vremena"
+            : error.message)
+        );
+      }
     }
 
-    results.appendChild(card);
-    statusElement.textContent =
-      "✅ Skeniranje završeno.";
+    if (errors > 0) {
+
+      statusElement.textContent =
+        "⚠️ Skeniranje završeno uz " +
+        errors +
+        " pogrešku/e. Rezultati nisu potpuni.";
+
+    } else {
+
+      statusElement.textContent =
+        "✅ Skeniranje završeno. " +
+        "Ukupno token računa: " + total;
+    }
 
   } catch (error) {
 
     statusElement.textContent =
-      "⚠️ Greška: " +
-      (error.name === "AbortError"
-        ? "Istek vremena"
-        : error.message);
+      "❌ Neočekivana pogreška: " + error.message;
 
   } finally {
+
     scanButton.disabled = false;
   }
-
 });
-
 </script>
 
-<p>👑 MINE TILL IT'S MINE!</p>
-<p>💎 GOODLUX FOR GOODLIFE!</p>
+<p>
+⚠️ Skener samo čita javne blockchain podatke.
+Ne potpisuje transakcije, ne šalje tokene
+i ne traži privatne ključeve.
+</p>
+
+<p>
+Pronađeni token računi nisu dokaz da je
+SQL77 kreiran. Identitet tokena potrebno je
+zasebno potvrditi preko mint adrese i metapodataka.
+</p>
 
 </body>
 </html>

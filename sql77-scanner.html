@@ -1,5 +1,101 @@
-<if (!Array.isArray
-html>
+<if (!Array.isArray(data.result?.value)) {
+  throw new Error("Neispravan RPC odgovor");
+}
+
+return data.result.value;
+
+} finally {
+  clearTimeout(timeout);
+}
+
+}
+
+function addText(parent, value) {
+  const p = document.createElement("p");
+  p.textContent = value;
+  parent.appendChild(p);
+}
+
+scanButton.addEventListener("click", async () => {
+
+  const address = walletInput.value.trim();
+  const network = networkInput.value;
+
+  results.replaceChildren();
+
+  if (!validAddress(address)) {
+    statusElement.textContent =
+      "⚠️ Unesi ispravnu Solana adresu.";
+    return;
+  }
+
+  scanButton.disabled = true;
+  statusElement.textContent = "🔍 Skeniranje...";
+
+  try {
+
+    const accounts = await getTokens(address, network);
+
+    const card = document.createElement("div");
+    card.className = "card";
+
+    addText(card, "Wallet: " + address);
+    addText(card, "Mreža: " + network);
+    addText(card, "Token računi: " + accounts.length);
+
+    for (const account of accounts) {
+
+      const info = account.account?.data?.parsed?.info;
+
+      if (!info?.mint) continue;
+
+      const mint = info.mint;
+      const amount =
+        info.tokenAmount?.uiAmountString ?? "Nepoznato";
+
+      addText(card, "💎 Mint: " + mint);
+      addText(card, "Količina: " + amount);
+
+      const link = document.createElement("a");
+
+      link.href =
+        "https://solscan.io/token/" +
+        encodeURIComponent(mint) +
+        "?cluster=" + network;
+
+      link.textContent = "🔗 Otvori na Solscanu";
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+
+      card.appendChild(link);
+    }
+
+    results.appendChild(card);
+    statusElement.textContent =
+      "✅ Skeniranje završeno.";
+
+  } catch (error) {
+
+    statusElement.textContent =
+      "⚠️ Greška: " +
+      (error.name === "AbortError"
+        ? "Istek vremena"
+        : error.message);
+
+  } finally {
+    scanButton.disabled = false;
+  }
+
+});
+
+</script>
+
+<p>👑 MINE TILL IT'S MINE!</p>
+<p>💎 GOODLUX FOR GOODLIFE!</p>
+
+</body>
+</html>
+
 <html lang="hr">
 <head>
 <meta charset="UTF-8">

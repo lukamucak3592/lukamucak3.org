@@ -1,5 +1,14 @@
-name: GoodLux SQL77 smoke test
-
+      - name: Wait for health endpoint
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 2 http://127.0.0.1:18080/healthz -o /tmp/health.json; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs goodlux-smoke
+          exit 1
+          
 on:
   push:
     paths:

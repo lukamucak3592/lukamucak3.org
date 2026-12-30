@@ -1,0 +1,74 @@
+name: GOODLUX SQL77 FIXRUN
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'base44/**'
+      - 'src/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/goodlux-fixrun.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: goodlux-fixrun
+  cancel-in-progress: false
+
+jobs:
+  verify-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      BASE44_TOKEN: ${{ secrets.BASE44_TOKEN }}
+      GOODLUX_API_URL: https://goodlux-api.onrender.com
+      ENABLE_REAL_WITHDRAWALS: 'false'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Verify configuration
+        shell: bash
+        run: |
+          test -n "$BASE44_TOKEN" || {
+            echo 'Missing BASE44_TOKEN'
+            exit 1
+          }
+
+          test -f base44/config.jsonc || {
+            echo 'Missing Base44 project config'
+            exit 1
+          }
+
+          test -f package-lock.json || {
+            echo 'Missing package-lock.json'
+            exit 1
+          }
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check GoodLux API health
+        shell: bash
+        run: |
+          curl \
+            --fail \
+            --show-error \
+            --location \
+            --retry 2 \
+            --max-time 25 \
+            "$GOODLUX_API_URL/health"
+
+      - name: Deploy existing Base44 app
+        run: npx --no-install base44 deploy --yes --build

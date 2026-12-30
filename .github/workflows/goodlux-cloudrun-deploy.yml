@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   deploy:
-    if: ${ inputs.confirm == 'DEPLOY' }
+    if: ${{ inputs.confirm == 'DEPLOY' }}
     runs-on: ubuntu-latest
     environment: production
 

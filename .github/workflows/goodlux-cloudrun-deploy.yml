@@ -1,63 +1,48 @@
-name: GoodLux SQL77 Cloud Run Deployment
+name: GoodLux Cloud Run Deploy
 
 on:
   workflow_dispatch:
-    inputs:
-      confirm_prototype:
-        description: "Type DEPLOY to confirm deployment"
-        required: true
-        type: string
 
 permissions:
   contents: read
   id-token: write
 
-concurrency:
-  group: goodlux-cloudrun-production
-  cancel-in-progress: false
-
-env:
-  PROJECT_ID: luka3592
-  REGION: europe-west1
-  SERVICE: goodlux-api
-  GAR_REPOSITORY: goodlux
-
 jobs:
   deploy:
-    name: Test Build Deploy Verify
-    if: ${{ inputs.confirm_prototype == 'DEPLOY' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
     environment: production
 
     steps:
-      # 1. Checkout
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      # 2. Python
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: '3.11'
 
-      # 3. Install dependencies
-      - name: Install pytest
-        run: python -m pip install pytest
+      - name: Test backend
+        run: |
+          pip install pytest
+          pytest -q test_qritiq.py
+          python -m unittest test_goodlux_server.py
 
-      # 4. QRITIQ tests
-      - name: Test QRITIQ
-        run: python -m pytest -q test_qritiq.py
-
-      # 5. HTTP tests
-      - name: Test GoodLux server
-        run: python -m unittest -v test_goodlux_server.py
-
-      # 6. Google Cloud authentication
-      - name: Authenticate Google Cloud
+      - name: Google authentication
         uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
-          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT
-defaults:
-  
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Build and push
+        run: |
+          gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
+          docker build -f Dockerfile.goodlux \
+            -t europe-west1-docker.pkg.dev/luka3592/goodlux/goodlux-api:latest .
+          docker push europe-west1-docker.pkg.dev/luka3592/goodlux/goodlux-api:latest
+
+      - name: Deploy
+        uses: google-github-actions/deploy-cloudrun@v3
+        with:
+          service: goodlux-api
+          region: europe-west1
+          image: europe-west1-docker.pkg.dev/luka3592/goodlux/goodlux-api:latest

@@ -1,0 +1,42 @@
+name: GoodLux SQL77 Cloud Run Deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_prototype:
+        description: "Type DEPLOY to confirm deployment"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: goodlux-cloudrun-production
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: luka3592
+  REGION: europe-west1
+  SERVICE: goodlux-api
+  GAR_REPOSITORY: goodlux
+
+jobs:
+  deploy:
+    name: Test Build Deploy Verify
+
+    if: ${{ inputs.confirm_prototype == 'DEPLOY' }}
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    environment: production
+
+    steps:
+
+      # 1. Checkout
+      - name: Checkout repository
+       
+    uses: actions/checkout@v4
+    

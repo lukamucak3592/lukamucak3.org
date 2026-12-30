@@ -20,7 +20,7 @@ jobs:
 
     env:
       PROJECT: luka3592
-      REGION: europe-west1
+      REGION: europe-west8
       SERVICE: goodlux-api
 
     steps:

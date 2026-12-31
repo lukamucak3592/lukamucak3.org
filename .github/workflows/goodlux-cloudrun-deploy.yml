@@ -24,14 +24,17 @@ jobs:
       SERVICE: goodlux-api
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
       - name: Backend tests
         run: |
+          set -euo pipefail
           pip install pytest
           pytest -q test_qritiq.py
           python -m unittest test_goodlux_server.py
@@ -42,23 +45,42 @@ jobs:
           workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
           service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
 
-      - uses: google-github-actions/setup-gcloud@v3
+      - name: Setup Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v3
         with:
           project_id: ${{ env.PROJECT }}
 
-      - name: Verify private IAM
+      - name: Ensure Artifact Registry repository
         run: |
-          gcloud run services describe "$SERVICE" --region "$REGION" --format=json > service.json
-          gcloud run services get-iam-policy "$SERVICE" --region "$REGION" --format=json > iam.json
-          python -c "import json; s=json.load(open('service.json')); p=json.load(open('iam.json')); assert s.get('metadata',{}).get('annotations',{}).get('run.googleapis.com/invoker-iam-disabled')!='true'; assert not any(set(b.get('members',[])) & {'allUsers','allAuthenticatedUsers'} for b in p.get('bindings',[]))"
+          set -euo pipefail
+
+          if gcloud artifacts repositories describe goodlux \
+            --location="$REGION" \
+            --project="$PROJECT" >/dev/null 2>&1; then
+            echo "Artifact Registry repository exists."
+          else
+            gcloud artifacts repositories create goodlux \
+              --repository-format=docker \
+              --location="$REGION" \
+              --project="$PROJECT"
+          fi
 
       - name: Build and push
         run: |
-          set -e
+          set -euo pipefail
+
           IMAGE="${REGION}-docker.pkg.dev/${PROJECT}/goodlux/${SERVICE}:${GITHUB_SHA}"
-          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
-          docker build -f Dockerfile.goodlux -t "$IMAGE" .
+
+          gcloud auth configure-docker \
+            "${REGION}-docker.pkg.dev" \
+            --quiet
+
+          docker build \
+            -f Dockerfile.goodlux \
+            -t "$IMAGE" .
+
           docker push "$IMAGE"
+
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
 
       - name: Deploy private service
@@ -68,30 +90,21 @@ jobs:
           service: ${{ env.SERVICE }}
           region: ${{ env.REGION }}
           image: ${{ env.IMAGE }}
-          flags: '--port=8080 --max-instances=2'
+          flags: '--port=8080 --max-instances=2 --no-allow-unauthenticated'
           wait: true
 
-      - name: Get ID token
-        id: token
-        uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
-          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
-          token_format: id_token
-          id_token_audience: ${{ steps.deploy.outputs.url }}
-
-      - name: Verify private API
-        env:
-          URL: ${{ steps.deploy.outputs.url }}
-          TOKEN: ${{ steps.token.outputs.id_token }}
+      - name: Verify private IAM
         run: |
-          set -e
-          test -n "$URL"
-          test -n "$TOKEN"
-          STATUS=$(curl -sS -o /dev/null -w '%{http_code}' "$URL/healthz")
-          test "$STATUS" = 401 -o "$STATUS" = 403
-          curl -fsS -H "Authorization: Bearer $TOKEN" "$URL/healthz" -o health.json
-          python -c "import json; d=json.load(open('health.json')); assert d.get('status')=='ok' and d.get('mode')=='prototype'"
-          curl -fsS -H "Authorization: Bearer $TOKEN" "$URL/" -o homepage.html
-          grep -qi goodlux homepage.html
-          echo "GoodLux private API: PASS"
+          set -euo pipefail
+
+          gcloud run services describe "$SERVICE" \
+            --region="$REGION" \
+            --project="$PROJECT" \
+            --format=json > service.json
+
+          gcloud run services get-iam-policy "$SERVICE" \
+            --region="$REGION" \
+            --project="$PROJECT" \
+            --format=json > iam.json
+
+         

@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: goodlux-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile.goodlux
+    healthCheckPath: /healthz
+    autoDeployTrigger: off
+    

@@ -107,4 +107,88 @@ jobs:
             --project="$PROJECT" \
             --format=json > iam.json
 
-         
+          python - <<'PY'
+          import json
+
+          with open("service.json") as f:
+              service = json.load(f)
+
+          with open("iam.json") as f:
+              policy = json.load(f)
+
+          annotations = (
+              service.get("metadata", {})
+              .get("annotations", {})
+          )
+
+          assert (
+              annotations.get(
+                  "run.googleapis.com/invoker-iam-disabled"
+              ) != "true"
+          ), "Cloud Run Invoker IAM check is disabled"
+
+          for binding in policy.get("bindings", []):
+              members = set(binding.get("members", []))
+
+              assert not members.intersection({
+                  "allUsers",
+                  "allAuthenticatedUsers"
+              }), "Public IAM access detected"
+
+          print("Private IAM verification: PASS")
+          PY
+
+      - name: Get ID token
+        id: token
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+          token_format: id_token
+          id_token_audience: ${{ steps.deploy.outputs.url }}
+
+      - name: Verify private API
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+          TOKEN: ${{ steps.token.outputs.id_token }}
+        run: |
+          set -euo pipefail
+
+          test -n "$URL"
+          test -n "$TOKEN"
+
+          STATUS=$(curl -sS \
+            -o /dev/null \
+            -w '%{http_code}' \
+            "$URL/healthz")
+
+          if [ "$STATUS" != "401" ] && [ "$STATUS" != "403" ]; then
+            echo "Unexpected unauthenticated status: $STATUS"
+            exit 1
+          fi
+
+          curl -fsS \
+            -H "Authorization: Bearer $TOKEN" \
+            "$URL/healthz" \
+            -o health.json
+
+          python - <<'PY'
+          import json
+
+          with open("health.json") as f:
+              data = json.load(f)
+
+          assert data.get("status") == "ok"
+          assert data.get("mode") == "prototype"
+
+          print("Health endpoint: PASS")
+          PY
+
+          curl -fsS \
+            -H "Authorization: Bearer $TOKEN" \
+            "$URL/" \
+            -o homepage.html
+
+          grep -qi goodlux homepage.html
+
+          echo "GoodLux private API: PASS"

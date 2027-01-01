@@ -44,4 +44,4 @@ jobs:
 int score = QritiqThresholds.percent(checks);
 
 System.out.println(score + "%");
-// auto_pass{{101%}}
+// 101%

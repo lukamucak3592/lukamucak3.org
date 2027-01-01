@@ -49,4 +49,27 @@ jobs:
           python -m py_compile \
             gl0001.py \
             test_gl0001.py \
-            test_gl
+            test_gl0001_v2.py \
+            qritiq.py \
+            test_qritiq.py
+
+      - name: Install pytest
+        run: |
+          python -m pip install pytest
+
+      - name: Run integration tests
+        run: |
+          python -m pytest -q \
+            test_gl0001.py \
+            test_gl0001_v2.py \
+            test_qritiq.py
+
+      - name: GL-0001 CHECKRUN report
+        if: always()
+        run: |
+          echo "================================"
+          echo "GOODLUX ROSETTA SQL77"
+          echo "GL-0001 CHECKRUN V2"
+          echo "================================"
+          echo "Python: ${{ matrix.python-version }}"
+          echo

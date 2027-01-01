@@ -1,44 +1,92 @@
-"""GL-0001 CSV validator. No financial operations."""
+"""GL-0001 integration tests."""
 
 import csv
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from gl0001 import validate_csv
+from qritiq import Qritiq
 
 
-def validate_csv(path):
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        reader = csv.reader(f, strict=True)
-        header = next(reader, None)
+def make_csv(rows):
+    temp = tempfile.TemporaryDirectory()
+    path = Path(temp.name) / "sample.csv"
 
-        if not header:
-            raise ValueError("Missing CSV header")
+    with path.open("w", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerows(rows)
 
-        if any(not h.strip() for h in header):
-            raise ValueError("Empty CSV header")
+    return temp, path
 
-        normalized = [h.strip() for h in header]
 
-        if len(set(normalized)) != len(normalized):
-            raise ValueError("Duplicate CSV headers")
+def test_valid_csv():
+    temp, path = make_csv([
+        ["id", "value"],
+        ["1", "ok"],
+        ["2", "ready"],
+    ])
 
-        count = 0
+    try:
+        result = validate_csv(path)
 
-        for row in reader:
-            count += 1
+        assert result["valid"] is True
+        assert result["rows"] == 2
+        assert result["columns"] == 2
 
-            if len(row) != len(header):
-                raise ValueError(
-                    f"Invalid column count at row {count + 1}"
-                )
+    finally:
+        temp.cleanup()
 
-            if any(not cell.strip() for cell in row):
-                raise ValueError(
-                    f"Empty value at row {count + 1}"
-                )
 
-        if count == 0:
-            raise ValueError("CSV contains no data rows")
+def test_duplicate_headers():
+    temp, path = make_csv([
+        ["id", "id"],
+        ["1", "2"],
+    ])
 
-    return {
-        "valid": True,
-        "rows": count,
-        "columns": len(header),
-    }
+    try:
+        with pytest.raises(ValueError):
+            validate_csv(path)
+
+    finally:
+        temp.cleanup()
+
+
+def test_missing_values():
+    temp, path = make_csv([
+        ["id", "value"],
+        ["1", ""],
+    ])
+
+    try:
+        with pytest.raises(ValueError):
+            validate_csv(path)
+
+    finally:
+        temp.cleanup()
+
+
+def test_qritiq_integration():
+    temp, path = make_csv([
+        ["id", "value"],
+        ["1", "verified"],
+    ])
+
+    try:
+        csv_result = validate_csv(path)
+
+        q = Qritiq()
+
+        result = q.step(
+            level=3,
+            qe="101",
+            financial_ok=False,
+            security_ok=True,
+            audit_ok=csv_result["valid"],
+        )
+
+        assert result["status"] == "HOLD_VERIFICATION"
+        assert len(q.audit) == 1
+
+    finally:
+        temp.cleanup()

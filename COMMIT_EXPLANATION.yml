@@ -1,0 +1,54 @@
+commit:
+  sha: 21f957926a67811c43da84a178bf809a7e377a2b
+  summary: "Add the GoodLux QRITIQ V1.5 sandbox prototype and Base44 integration proposal"
+
+purpose:
+  - "Introduce a small, fail-closed Python state machine for QRITIQ checkpoints"
+  - "Document how a production Base44 backend could integrate safely"
+  - "Add focused tests for recovery, verification, validation, and audit behavior"
+  - "Make the sandbox/not-live-funds boundary explicit"
+
+changes:
+  - file: qritiq.py
+    type: added
+    summary: "Adds the Qritiq state machine, Decimal-based QE validation, recovery state, verification gates, and append-only audit records"
+  - file: test_qritiq.py
+    type: added
+    summary: "Adds pytest coverage for successful recovery, failed recovery, verification holds, strict level ordering, invalid QE, and checkpoints"
+  - file: README.md
+    type: modified
+    summary: "Replaces the repository description with GoodLux QRITIQ setup, CI, integration, and prototype warnings"
+  - file: INTEGRATION.md
+    type: added
+    summary: "Defines a proposed authenticated Base44 evaluation contract and production safety requirements"
+
+behavior:
+  verification_gate:
+    when: "Any financial, security, or audit check is false"
+    result: HOLD_VERIFICATION
+  recovery:
+    trigger: "Level divisible by 12 with QE exactly 99.5"
+    due: "Three levels after the trigger"
+    before_due: RECOVERING
+    at_due_with_qe_at_least_101: AUTO_PASS
+    failed_or_late_recovery: HOLD_RECOVERY
+  regular_checkpoint:
+    divisible_by_3_and_qe_at_least_101: PASS
+    divisible_by_3_and_qe_below_101: RECALIBRATE
+    other_levels: CONTINUE
+
+validation:
+  language: python
+  framework: pytest
+  command: "python -m pytest -q tests"
+
+safety:
+  is_production_deployment: false
+  permits_token_withdrawal: false
+  permits_real_asset_transfer: false
+  requires_trusted_server_evidence_for_production: true
+  virtual_balances_must_remain_separate_from_real_assets: true
+
+recipient:
+  target: "Copilot Mick (Microsoft)"
+  format: "explanatory YAML"

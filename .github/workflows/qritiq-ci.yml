@@ -38,7 +38,7 @@ jobs:
           python -m py_compile qritiq.py
           var checks = new QritiqThresholds.Checks(
     true, true, true, true,
-    true, true, false
+    true, true, true
 );
 
 int score = QritiqThresholds.percent(checks);

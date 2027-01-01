@@ -1,0 +1,35 @@
+name: GL-0001 validation preflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Python setup
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Check syntax
+        run: |
+          python -m py_compile qritiq.py test_qritiq.py
+
+      - name: Run QRITIQ tests
+        run: |
+          python -m pip install pytest
+          python -m pytest -q test_qritiq.py
+
+      - name: GL-0001 status
+        run: |
+          echo "GL-0001 preflight completed."
+          echo "CSV validation and payment not yet verified."

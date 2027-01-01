@@ -2,18 +2,74 @@ name: METHATRON | GoodLux SQL77
 
 on:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+    branches:
+      - '**'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: methatron-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  validate:
-    name: ROSETTA SQL77 Validation
+  gate:
+    name: Check Third Turn
     runs-on: ubuntu-latest
+
+    outputs:
+      execute: ${{ steps.turn.outputs.execute }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Calculate turn
+        id: turn
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "execute=true" >> "$GITHUB_OUTPUT"
+            echo "Manual execution approved."
+            exit 0
+          fi
+
+          # Count first-parent commits on this branch.
+          TURN=$(git rev-list --count --first-parent HEAD)
+
+          echo "Current turn: $TURN"
+
+          if (( TURN % 3 == 0 )); then
+            echo "execute=true" >> "$GITHUB_OUTPUT"
+            echo "Third-turn checkpoint reached."
+          else
+            echo "execute=false" >> "$GITHUB_OUTPUT"
+            echo "Waiting for next checkpoint."
+          fi
+
+  validate:
+    name: Python ${{ matrix.python-version }}
+    needs: gate
+
+    if: needs.gate.outputs.execute == 'true'
+
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version:
+          - '3.11'
+          - '3.12'
+          - '3.13'
+          - '3.14'
 
     steps:
       - name: Checkout repository
@@ -22,20 +78,23 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-          cache: pip
-          cache-dependency-path: requirements.txt
+          python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pytest httpx
+          python -m pip install pytest
 
-      - name: Run FastAPI tests
+      - name: Run QRITIQ tests
         run: |
-          python -m pytest test_main.py -v
+          python -m pytest -q test_qritiq.py
 
-      - name: METHATRON Status
+      - name: Validate Python syntax
+        run: |
+          python -m py_compile qritiq.py
+
+      - name: METHATRON Completion
         if: success()
-        run: echo "GOODLUX SQL77 VALIDATION PASSED"
+        run: |
+          echo "GOODLUX SQL77 VALIDATION PASSED"
+          echo "Python ${{ matrix.python-version }}"

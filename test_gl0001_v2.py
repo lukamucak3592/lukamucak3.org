@@ -44,7 +44,9 @@ def test_valid_csv(tmp_path):
         "valid": True,
         "rows": 2,
         "columns": 2,
-        "errors": []
+"warnings": [],
+"errors": []
+
     }
 
 
